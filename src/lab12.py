@@ -1,27 +1,42 @@
 # Імпорт необхідних бібліотек
+from pathlib import Path
+import sys
 import matplotlib.pyplot as plt
 import seaborn as sns
 import pandas as pd
 from ucimlrepo import fetch_ucirepo
 
-# --- Етап 1: Завантаження даних ---
-# Замініть 'ID_ДАТАСЕТУ' на ID обраного вами набору даних з UCI Machine Learning Repository.
-# Посилання на репозиторій: https://archive.ics.uci.edu/ml/index.php
-dataset = fetch_ucirepo(id=0) # Замініть 0 на ваш ID
+# Коректне кодування виводу в консоль Windows
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
-# Отримання даних та цільової змінної
+# Коренева директорія репозиторію для збереження графіків
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+# Налаштування загального стилю графіків
+sns.set_theme(style="whitegrid", font_scale=1.05)
+WINE_PALETTE = {"red": "#8B1E3F", "white": "#E0A800"}
+
+# --- Етап 1: Завантаження даних ---
+# Обраний набір даних: Wine Quality (ID 186) з UCI Machine Learning Repository
+# Посилання: https://archive.ics.uci.edu/dataset/186/wine+quality
+dataset = fetch_ucirepo(id=186)
+
+# Отримання ознак, цільової змінної та додаткового стовпця типу вина (color)
 X = dataset.data.features
 y = dataset.data.targets
+extra = dataset.data.original[["color"]] if "color" in dataset.data.original.columns else None
 
-# Створення єдиного DataFrame (якщо потрібно)
-# Можливо, вам доведеться налаштувати цей крок залежно від структури вашого датасету
+parts = [X]
 if y is not None:
-    df = pd.concat([X, y], axis=1)
-else:
-    df = X
+    parts.append(y)
+if extra is not None:
+    parts.append(extra)
+
+df = pd.concat(parts, axis=1)
 
 print("Назви стовпців:")
-print(df.columns)
+print(df.columns.tolist())
 
 # --- Етап 2: Ознайомлення з даними ---
 
@@ -41,65 +56,115 @@ print(df.head())
 print("\nОписова статистика:")
 print(df.describe())
 
+print("\nРозподіл за типом вина (color):")
+print(df["color"].value_counts())
+
+print("\nРозподіл за оцінкою якості (quality):")
+print(df["quality"].value_counts().sort_index())
+
 
 # --- Етап 3: Побудова графіків ---
 
-# Важливо: Замініть 'column_name', 'x_column', 'y_column' тощо на реальні назви стовпців з вашого датасету.
-
-# 1. Гістограма
-# Дозволяє побачити розподіл значень однієї числової змінної.
+# 1. Гістограма (Histogram)
+# Показує розподіл вмісту алкоголю для червоних та білих вин.
 plt.figure(figsize=(10, 6))
-sns.histplot(df['column_name'], bins=30, kde=True)
-plt.title('Назва гістограми')
-plt.xlabel('Назва осі X')
-plt.ylabel('Частота')
-plt.savefig('histogram.png')
-# plt.show() # Розкоментуйте, якщо хочете побачити графік одразу
+ax = sns.histplot(
+    data=df,
+    x="alcohol",
+    hue="color",
+    hue_order=["red", "white"],
+    bins=25,
+    kde=True,
+    palette=WINE_PALETTE,
+    alpha=0.55,
+)
+plt.title("Розподіл вмісту алкоголю в червоних і білих винах")
+plt.xlabel("Вміст алкоголю (% об.)")
+plt.ylabel("Кількість зразків")
+sns.move_legend(ax, "upper right", title="Тип вина")
+plt.tight_layout()
+plt.savefig(ROOT_DIR / "histogram.png", dpi=150)
+plt.close()
 
 # 2. Діаграма розсіювання (Scatter plot)
-# Показує залежність між двома числовими змінними.
+# Показує залежність між вмістом алкоголю та густиною вина залежно від його типу.
 plt.figure(figsize=(10, 6))
-sns.scatterplot(data=df, x='x_column', y='y_column', hue='category_column') # hue - для розфарбовування за категоріями
-plt.title('Назва діаграми розсіювання')
-plt.xlabel('Назва осі X')
-plt.ylabel('Назва осі Y')
-plt.legend(title='Категорії')
-plt.savefig('scatterplot.png')
-# plt.show()
+sns.scatterplot(
+    data=df,
+    x="alcohol",
+    y="density",
+    hue="color",
+    palette=WINE_PALETTE,
+    alpha=0.45,
+    s=28,
+)
+plt.title("Залежність між вмістом алкоголю та густиною вина")
+plt.xlabel("Вміст алкоголю (% об.)")
+plt.ylabel("Густина (г/см³)")
+plt.legend(title="Тип вина")
+plt.tight_layout()
+plt.savefig(ROOT_DIR / "scatterplot.png", dpi=150)
+plt.close()
 
 # 3. Стовпчикова діаграма (Bar plot)
-# Порівнює середнє значення числової змінної для різних категорій.
+# Порівнює середній вміст алкоголю залежно від оцінки якості та типу вина.
 plt.figure(figsize=(10, 6))
-sns.barplot(data=df, x='category_column', y='value_column')
-plt.title('Назва стовпчикової діаграми')
-plt.xlabel('Категорії')
-plt.ylabel('Середнє значення')
-plt.xticks(rotation=45) # Поворот підписів на осі X для кращої читабельності
-plt.savefig('barplot.png')
-# plt.show()
+sns.barplot(
+    data=df,
+    x="quality",
+    y="alcohol",
+    hue="color",
+    palette=WINE_PALETTE,
+    errorbar="ci",
+)
+plt.title("Середній вміст алкоголю залежно від оцінки якості та типу вина")
+plt.xlabel("Оцінка якості (бали)")
+plt.ylabel("Середній вміст алкоголю (% об.)")
+plt.ylim(8, 13.5)
+plt.legend(title="Тип вина")
+plt.tight_layout()
+plt.savefig(ROOT_DIR / "barplot.png", dpi=150)
+plt.close()
 
 # 4. Ящик з вусами (Box plot)
-# Показує розподіл даних, медіану, квартилі та викиди.
-plt.figure(figsize=(10, 6))
-sns.boxplot(data=df, x='category_column', y='value_column')
-plt.title('Назва "Ящика з вусами"')
-plt.xlabel('Категорії')
-plt.ylabel('Значення')
-plt.savefig('boxplot.png')
-# plt.show()
+# Показує розподіл леткої кислотності, медіани, квартилі та викиди за оцінками якості.
+plt.figure(figsize=(11, 6))
+sns.boxplot(
+    data=df,
+    x="quality",
+    y="volatile_acidity",
+    hue="color",
+    palette=WINE_PALETTE,
+)
+plt.title("Розподіл леткої кислотності залежно від оцінки якості та типу вина")
+plt.xlabel("Оцінка якості (бали)")
+plt.ylabel("Летка кислотність (г оцтової кислоти / дм³)")
+plt.legend(title="Тип вина")
+plt.tight_layout()
+plt.savefig(ROOT_DIR / "boxplot.png", dpi=150)
+plt.close()
 
 # 5. Теплова карта кореляцій (Heatmap)
-# Візуалізує матрицю кореляцій між числовими змінними.
-plt.figure(figsize=(12, 8))
-# Обчислюємо кореляційну матрицю тільки для числових стовпців
-numeric_df = df.select_dtypes(include=['number'])
+# Візуалізує матрицю кореляцій між усіма числовими характеристиками вина.
+plt.figure(figsize=(12, 9))
+numeric_df = df.select_dtypes(include=["number"])
 correlation_matrix = numeric_df.corr()
-sns.heatmap(correlation_matrix, annot=True, cmap='coolwarm', fmt='.2f')
-plt.title('Теплова карта кореляцій')
-plt.savefig('heatmap.png')
-# plt.show()
+sns.heatmap(
+    correlation_matrix,
+    annot=True,
+    cmap="coolwarm",
+    fmt=".2f",
+    center=0,
+    linewidths=0.5,
+)
+plt.title("Теплова карта кореляцій фізико-хімічних характеристик вина")
+plt.xticks(rotation=35, ha="right")
+plt.yticks(rotation=0)
+plt.tight_layout()
+plt.savefig(ROOT_DIR / "heatmap.png", dpi=150)
+plt.close()
 
-print("\nГрафіки збережено у файли .png")
+print("\nУсі 5 графіків успішно збережено у кореневу папку репозиторію (.png).")
 
 # --- Етап 4: Заповнення звіту ---
-# Не забудьте додати збережені графіки та ваші висновки у файл REPORT.md!
+# Збережені графіки та висновки додано у файл REPORT.md.
